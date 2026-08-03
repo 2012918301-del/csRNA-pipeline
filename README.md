@@ -300,7 +300,7 @@ The pipeline uses `cutadapt` to remove sequencing adapters:
 
 ```text
 5' adapter: TATAATCACGACTCCAC
-3' adapter: CTGGAGGCTAGCGTAGATAG
+3' adapter: CTATCTACGCTAGCCTCCAG
 ```
 
 Only reads with valid adapter trimming are retained.
@@ -333,9 +333,32 @@ This step reduces PCR amplification bias before alignment and quantification.
 
 ---
 
-### Step 5. STAR alignment
+### Step 5. Read alignment
 
-Deduplicated reads are aligned to the mouse reference genome using STAR.
+Deduplicated reads can be aligned to the mouse reference genome using either STAR or Bowtie2. STAR is used by default, while Bowtie2 can be used as an alternative for non-spliced alignment.
+
+#### Option 1. STAR alignment
+
+Deduplicated reads are aligned using STAR:
+
+```bash
+STAR \
+  --runThreadN "$THREADS" \
+  --genomeDir "$GENOME_DIR" \
+  --readFilesIn "${OUT_DIR}/${SAMPLE}_dedup.fq.gz" \
+  --readFilesCommand zcat \
+  --outFilterMismatchNmax 10 \
+  --alignIntronMax 1 \
+  --outFilterMatchNmin 0 \
+  --outFilterMultimapNmax 100 \
+  --outMultimapperOrder Random \
+  --outSAMmultNmax 1 \
+  --outFilterScoreMinOverLread 0.5 \
+  --outFilterMatchNminOverLread 0.5 \
+  --alignEndsType Local \
+  --outSAMtype BAM SortedByCoordinate \
+  --outFileNamePrefix "${OUT_DIR}/${SAMPLE}."
+```
 
 Important STAR settings include:
 
@@ -346,9 +369,53 @@ Important STAR settings include:
 --outSAMtype BAM SortedByCoordinate
 ```
 
-These parameters are suitable for short csRNA-seq reads and allow multimapping reads.
+These parameters disable spliced alignment, allow local alignment with soft clipping, retain reads with up to 100 valid mapping positions, and generate a coordinate-sorted BAM file. They are suitable for short csRNA-seq reads.
 
----
+#### Option 2. Bowtie2 alignment
+
+Bowtie2 can be used as an alternative non-spliced aligner:
+
+```bash
+bowtie2 \
+  -p "$THREADS" \
+  -x "$BOWTIE2_INDEX" \
+  -U "${OUT_DIR}/${SAMPLE}_dedup.fq.gz" \
+  --local \
+  --very-sensitive-local \
+  -k 1 \
+  --seed 42 \
+  2> "${OUT_DIR}/${SAMPLE}.bowtie2.log" \
+| samtools view -@ "$THREADS" -bS - \
+| samtools sort -@ "$THREADS" \
+    -o "${OUT_DIR}/${SAMPLE}.bowtie2.sorted.bam"
+
+samtools index "${OUT_DIR}/${SAMPLE}.bowtie2.sorted.bam"
+```
+
+The Bowtie2 genome index should be generated beforehand:
+
+```bash
+bowtie2-build mouse_reference.fa "${GENOME_DIR}/mouse_reference"
+```
+
+The corresponding index prefix is then defined as:
+
+```bash
+BOWTIE2_INDEX="${GENOME_DIR}/mouse_reference"
+```
+
+Important Bowtie2 settings include:
+
+```text
+--local
+--very-sensitive-local
+-k 1
+```
+
+The `--local` option allows soft clipping at read ends, similar to STAR's `--alignEndsType Local`. The `--very-sensitive-local` preset increases alignment sensitivity, while `-k 1` reports one alignment for each mapped read. Bowtie2 performs non-spliced alignment by default.
+
+Note that Bowtie2 does not provide exact equivalents for all STAR filtering parameters. In particular, `-k 1` reports one alignment but does not reproduce STAR's `--outFilterMultimapNmax 100` behavior exactly. Therefore, STAR and Bowtie2 outputs may differ for highly multimapping reads.
+
 
 ### Step 6. Gene assignment with featureCounts
 
