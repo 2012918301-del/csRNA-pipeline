@@ -3,31 +3,45 @@
 set -euo pipefail
 
 # ============================================================
+# csRNA-seq processing pipeline
+#
 # Usage:
-# bash run_csRNA_pipeline.sh R1.fq.gz R2.fq.gz
+# bash workflow/run_csRNA_pipeline.sh \
+#   <R1.fq.gz> <R2.fq.gz> \
+#   <whitelist.txt> <STAR_genome_dir> <annotation.gtf> [threads]
+#
 # Example:
-# bash run_csRNA_pipeline.sh Mc38-TumorT1.filtered.1.fq.gz Mc38-TumorT1.filtered.2.fq.gz
+# bash workflow/run_csRNA_pipeline.sh \
+#   demo/demo_R1.fq.gz demo/demo_R2.fq.gz \
+#   /path/to/whitelist_bd_combined.txt \
+#   /path/to/STAR_index \
+#   /path/to/annotation.gtf \
+#   12
 # ============================================================
 
-R1=$1
-R2=$2
-
-if [ -z "$R1" ] || [ -z "$R2" ]; then
-    echo "Usage: bash run_csRNA_pipeline.sh <R1.fq.gz> <R2.fq.gz>"
+if [ "$#" -lt 5 ] || [ "$#" -gt 6 ]; then
+    echo "Usage: bash workflow/run_csRNA_pipeline.sh <R1.fq.gz> <R2.fq.gz> <whitelist.txt> <STAR_genome_dir> <annotation.gtf> [threads]"
     exit 1
 fi
 
+R1="$1"
+R2="$2"
+WHITELIST="$3"
+GENOME_DIR="$4"
+GTF="$5"
+THREADS="${6:-12}"
+
 # =========================
-# User-defined parameters
+# Check input/reference files
 # =========================
 
-THREADS=12
+if [ ! -f "$R1" ]; then echo "ERROR: R1 FASTQ not found: $R1"; exit 1; fi
+if [ ! -f "$R2" ]; then echo "ERROR: R2 FASTQ not found: $R2"; exit 1; fi
+if [ ! -f "$WHITELIST" ]; then echo "ERROR: Barcode whitelist not found: $WHITELIST"; exit 1; fi
+if [ ! -d "$GENOME_DIR" ]; then echo "ERROR: STAR genome directory not found: $GENOME_DIR"; exit 1; fi
+if [ ! -f "$GTF" ]; then echo "ERROR: GTF annotation not found: $GTF"; exit 1; fi
 
-WHITELIST="/fse/home/zhangleyi/csRNA/data/raw_data/fudan_data/barcode/whitelist_bd_combined.txt"
-
-GENOME_DIR="/fse/home/zhangleyi/refdata/ref/mm39/STAR_index/mm39_150bp_csRNA_expand_v1_STAR_2.7.11b"
-
-GTF="/fs/home/liuzhaoyang/data/ref/mm39/gtf/final_merged_mm39.gtf"
+echo "Input and reference files checked successfully."
 
 # =========================
 # Output setting

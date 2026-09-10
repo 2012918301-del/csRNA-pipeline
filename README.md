@@ -27,7 +27,7 @@ Step 2. Remove sequencing adapters
 cutadapt
         |
         v
-Step 3. Remove primer and polyT sequences
+Step 3. Remove primer and polyT/A sequences
 cutadapt
         |
         v
@@ -68,81 +68,149 @@ sample.count_matrix.tsv
 The pipeline requires paired-end FASTQ files:
 
 ```text
+sample_R1.fq.gz
+sample_R2.fq.gz
+```
+
+The pipeline also accepts filenames such as:
+
+```text
 sample.filtered.1.fq.gz
 sample.filtered.2.fq.gz
 ```
 
-Example:
+The provided demo data are:
 
 ```text
-Mc38-TumorT1.filtered.1.fq.gz
-Mc38-TumorT1.filtered.2.fq.gz
+demo/demo_R1.fq.gz
+demo/demo_R2.fq.gz
 ```
 
 ---
 
 ## 3. Required Reference Files
 
-Before running the pipeline, please prepare the following files:
+Before running the pipeline, prepare the following reference files.
 
 ### 3.1 Barcode whitelist
+
+A barcode whitelist containing valid BD Rhapsody cell barcode combinations is required, for example:
 
 ```text
 whitelist_bd_combined.txt
 ```
 
-This file contains valid BD Rhapsody cell barcode combinations.
-
-In the script, modify:
-
-```bash
-WHITELIST="/path/to/whitelist_bd_combined.txt"
-```
+The whitelist is supplied to the pipeline as a command-line argument.
 
 ### 3.2 STAR genome index
 
-The pipeline uses STAR for genome alignment.
+A pre-built STAR genome index is required for genome alignment.
 
-In the script, modify:
+The pipeline and demo were tested with a mouse mm39-based STAR genome index using STAR v2.7.11b.
 
-```bash
-GENOME_DIR="/path/to/STAR_index"
-```
+The STAR genome index directory is supplied to the pipeline as a command-line argument.
 
 ### 3.3 Gene annotation GTF file
 
-The pipeline uses featureCounts for gene assignment.
+A GTF annotation file corresponding to the reference genome is required for gene assignment with featureCounts.
 
-In the script, modify:
+The GTF file is supplied to the pipeline as a command-line argument.
+
+### 3.4 Reference arguments
+
+The reference files are specified when running the pipeline:
 
 ```bash
-GTF="/path/to/annotation.gtf"
+bash workflow/run_csRNA_pipeline.sh \
+  <R1.fq.gz> \
+  <R2.fq.gz> \
+  <whitelist.txt> \
+  <STAR_genome_dir> \
+  <annotation.gtf> \
+  [threads]
 ```
 
----
-
-## 4. Software Requirements
-
-The following tools are required:
-
-| Tool          | Purpose                                           |
-| ------------- | ------------------------------------------------- |
-| fastp         | Merge paired-end reads and generate QC reports    |
-| umi_tools     | Extract barcode/UMI and generate UMI count matrix |
-| cutadapt      | Remove adapters, primers, and polyT sequences     |
-| STAR          | Align reads to the reference genome               |
-| featureCounts | Assign reads to genes                             |
-| samtools      | BAM processing, sorting, and indexing             |
-| Python        | Run the PCR duplicate collapsing script           |
-| awk           | Reorder barcode and UMI information in read names |
+The STAR genome index and GTF annotation are not included in this repository because reference files and genome indices can be large. Users should prepare a genome index and matching annotation appropriate for their organism and analysis.
 
 ---
 
-## 5. Environment Setup
+## 4. System Requirements
 
-We recommend using Conda to install the required software.
+### 4.1 Operating system
 
-### 5.1 Create environment
+The pipeline is designed for Linux systems.
+
+The successful demo run reported in this README was performed on:
+
+```text
+Linux distribution: Rocky Linux 9.4 (Blue Onyx)
+Kernel: 5.14.0-427.28.1.el9_4.x86_64
+Architecture: x86_64
+```
+
+
+No GPU or other specialized accelerator is required.
+
+### 4.2 Software dependencies and tested versions
+
+The following software is required by `workflow/run_csRNA_pipeline.sh`.
+
+| Software | Tested/specification version | Purpose |
+|---|---:|---|
+| fastp | 1.3.6 | Paired-end read merging and QC reports |
+| UMI-tools | 1.1.6 | Barcode/UMI extraction and UMI-based quantification |
+| cutadapt | **5.2** | Adapter, primer, and polyT/A trimming |
+| STAR | 2.7.11b | Genome alignment |
+| featureCounts (Subread) | 2.1.1 | Gene assignment |
+| samtools | **1.23.1** | BAM processing, sorting, and indexing |
+| Python | **3.12.4** | PCR duplicate collapsing |
+| awk | **GNU Awk 5.1.0** | Read-name processing |
+
+The versions listed above correspond to the clean Conda environment created from the provided `environment.yml` and used for the successful demo run.
+
+The versions can be checked with:
+
+```bash
+fastp --version
+umi_tools --version
+cutadapt --version
+STAR --version
+featureCounts -v
+samtools --version | head -1
+python --version
+awk --version | head -1
+```
+
+### 4.3 Hardware requirements
+
+The pipeline is CPU-based and does not require non-standard hardware such as a GPU.
+
+The provided demo was tested using 12 CPU threads. Peak memory usage during the complete demo run was approximately 26 GB, primarily reflecting the memory required for the STAR genome index. For the tested mouse reference configuration, a workstation with at least 32 GB RAM is recommended.
+
+Memory requirements may vary with the reference genome and STAR index.
+
+---
+
+## 5. Installation
+
+Conda is recommended for installing the required software.
+
+### 5.1 Clone the repository
+
+```bash
+git clone https://github.com/2012918301-del/csRNA-pipeline.git
+cd csRNA-pipeline
+```
+
+### 5.2 Create the Conda environment
+
+The repository contains an `environment.yml` file. The environment can be created with:
+
+```bash
+conda env create -f environment.yml
+```
+
+Alternatively, the required environment can be created directly with:
 
 ```bash
 conda create -n csrna_pipeline -y \
@@ -157,7 +225,7 @@ conda create -n csrna_pipeline -y \
   -c conda-forge
 ```
 
-### 5.2 Activate environment
+Activate the environment:
 
 ```bash
 conda activate csrna_pipeline
@@ -175,82 +243,177 @@ umi_tools --version
 python --version
 ```
 
+### 5.4 Typical installation time
+
+A fresh Conda environment was successfully created from the provided `environment.yml` in **35.85 seconds** in our tested Linux environment.
+
+Installation time may vary depending on network speed, Conda package cache status, solver performance, and hardware configuration.
+
 ---
 
-## 6. How to Run
+## 6. Demo Dataset
 
-First, give the script execution permission:
+A small real csRNA-seq dataset is provided in the `demo/` directory to demonstrate the complete workflow:
 
-```bash
-chmod +x run_csRNA_pipeline.sh
+```text
+demo/
+├── demo_R1.fq.gz
+└── demo_R2.fq.gz
 ```
 
-Run the pipeline:
+The demo dataset contains 100,000 paired-end reads subsampled from a mouse csRNA-seq library.
+
+### 6.1 Run the demo
+
+Before running the demo, prepare:
+
+1. the BD Rhapsody barcode whitelist,
+2. a STAR genome index, and
+3. the corresponding GTF annotation file.
+
+From the repository root directory, run:
 
 ```bash
-bash run_csRNA_pipeline.sh \
-  Mc38-TumorT1.filtered.1.fq.gz \
-  Mc38-TumorT1.filtered.2.fq.gz
+bash workflow/run_csRNA_pipeline.sh \
+  demo/demo_R1.fq.gz \
+  demo/demo_R2.fq.gz \
+  /path/to/whitelist_bd_combined.txt \
+  /path/to/STAR_index \
+  /path/to/annotation.gtf \
+  12
 ```
 
-For long-running jobs, it is recommended to use `nohup`:
+The final `threads` argument is optional. If omitted, the pipeline uses 12 threads by default.
+
+### 6.2 Expected output
+
+A successful run creates:
+
+```text
+demo/demo_csRNA_pipeline/
+```
+
+The primary output is the cell × gene UMI count matrix:
+
+```text
+demo/demo_csRNA_pipeline/demo.count_matrix.tsv
+```
+
+Additional intermediate FASTQ/BAM files, quality-control reports, gene-assignment files, and a pipeline log are generated in the same output directory.
+
+A successful execution ends with:
+
+```text
+Pipeline finished successfully!
+```
+
+### 6.3 Expected demo runtime
+
+The demo dataset was successfully processed from paired-end FASTQ input to the final count matrix in **1 min 4 s** in a clean Conda environment created from the provided `environment.yml`, using 12 CPU threads.
+
+The measured wall-clock time was **1 min 3.91 s**, and peak memory usage was approximately **26 GB**.
+
+On a modern Linux desktop/workstation with comparable CPU resources and sufficient RAM, the demo is expected to complete within a few minutes. Exact runtime depends on CPU performance, disk I/O, memory availability, and the STAR genome index.
+
+---
+
+## 7. Running on User Data
+
+Give the workflow script execution permission:
 
 ```bash
-nohup bash run_csRNA_pipeline.sh \
-  Mc38-TumorT1.filtered.1.fq.gz \
-  Mc38-TumorT1.filtered.2.fq.gz \
-  > Mc38-TumorT1.run.log 2>&1 &
+chmod +x workflow/run_csRNA_pipeline.sh
+```
+
+General usage:
+
+```bash
+bash workflow/run_csRNA_pipeline.sh \
+  <R1.fq.gz> \
+  <R2.fq.gz> \
+  <whitelist.txt> \
+  <STAR_genome_dir> \
+  <annotation.gtf> \
+  [threads]
+```
+
+Example:
+
+```bash
+bash workflow/run_csRNA_pipeline.sh \
+  sample_R1.fq.gz \
+  sample_R2.fq.gz \
+  /path/to/whitelist_bd_combined.txt \
+  /path/to/STAR_index \
+  /path/to/annotation.gtf \
+  12
+```
+
+The number of threads is optional and defaults to 12.
+
+For long-running jobs, the command can be executed using `nohup`:
+
+```bash
+nohup bash workflow/run_csRNA_pipeline.sh \
+  sample_R1.fq.gz \
+  sample_R2.fq.gz \
+  /path/to/whitelist_bd_combined.txt \
+  /path/to/STAR_index \
+  /path/to/annotation.gtf \
+  12 > sample.run.log 2>&1 &
 ```
 
 Check running progress:
 
 ```bash
-tail -f Mc38-TumorT1.run.log
+tail -f sample.run.log
 ```
 
 ---
 
-## 7. Output Files
+## 8. Output Files
 
-For an input sample named:
+For an input file named:
 
 ```text
-Mc38-TumorT1.filtered.1.fq.gz
+sample_R1.fq.gz
 ```
 
-the pipeline will create an output directory similar to:
+the pipeline creates:
 
 ```text
-Mc38-TumorT1_csRNA_pipeline/
+sample_csRNA_pipeline/
 ```
 
 Main output files include:
 
 ```text
-Mc38-TumorT1_merged.fq.gz
-Mc38-TumorT1_CB_extract.fq.gz
-Mc38-TumorT1_CB_extract_adapter_trim.fq.gz
-Mc38-TumorT1_CB_extract_adapter_primer_trim.fq.gz
-Mc38-TumorT1_dedup.fq.gz
-Mc38-TumorT1.Aligned.sortedByCoord.out.bam
-Mc38-TumorT1.gene_assignments.txt
-Mc38-TumorT1.featureCounts.sorted.bam
-Mc38-TumorT1.featureCounts.sorted.bam.bai
-Mc38-TumorT1.count_matrix.tsv
-Mc38-TumorT1.pipeline.log
-Mc38-TumorT1.fastp_report.html
-Mc38-TumorT1.fastp_report.json
+sample_merged.fq.gz
+sample_unmerged_R1.fq.gz
+sample_unmerged_R2.fq.gz
+sample_CB_extract.fq.gz
+sample_CB_extract_adapter_trim.fq.gz
+sample_CB_extract_adapter_primer_trim.fq.gz
+sample_dedup.fq.gz
+sample.Aligned.sortedByCoord.out.bam
+sample.gene_assignments.txt
+sample.featureCounts.sorted.bam
+sample.featureCounts.sorted.bam.bai
+sample.count_matrix.tsv
+sample.pipeline.log
+sample.fastp_report.html
+sample.fastp_report.json
 ```
 
-The final count matrix is:
+The primary final output is:
 
 ```text
-Mc38-TumorT1.count_matrix.tsv
+sample.count_matrix.tsv
 ```
 
 ---
 
-## 8. Description of Each Step
+## 9. Description of Each Step
 
 ### Step 0. Merge paired-end reads
 
@@ -262,9 +425,7 @@ This step generates:
 sample_merged.fq.gz
 ```
 
-Only the merged reads are used in the downstream analysis.
-
-Unmerged reads are also saved for quality checking:
+Only merged reads are used in downstream analysis. Unmerged reads are retained for quality checking:
 
 ```text
 sample_unmerged_R1.fq.gz
@@ -307,11 +468,11 @@ Only reads with valid adapter trimming are retained.
 
 ---
 
-### Step 3. Remove primer and polyT sequences
+### Step 3. Remove primer and polyT/A sequences
 
-A second round of `cutadapt` is used to remove primer sequences and polyT tails.
+A second round of `cutadapt` is used to remove primer sequences and polyT/A-rich sequences.
 
-This step is designed to clean csRNA-seq reads before genome alignment.
+This step cleans csRNA-seq reads before genome alignment.
 
 ---
 
@@ -319,103 +480,42 @@ This step is designed to clean csRNA-seq reads before genome alignment.
 
 PCR duplicates are collapsed using a custom Python strategy.
 
-Reads with the same:
+Reads are first grouped by cell barcode and UMI. Within each cell-barcode/UMI group, identical sequences are counted and the most frequent sequence is retained.
 
-```text
-cell barcode + UMI + sequence
-```
-
-are grouped together.
-
-For each cell barcode and UMI group, the most frequent sequence is retained.
-
-This step reduces PCR amplification bias before alignment and quantification.
+This step reduces PCR amplification redundancy before alignment and quantification.
 
 ---
 
 ### Step 5. Read alignment
 
-Deduplicated reads can be aligned to the mouse reference genome using either STAR or Bowtie2. STAR is used by default, while Bowtie2 can be used as an alternative for non-spliced alignment.
+The submitted workflow script uses STAR for genome alignment.
 
-#### Option 1. STAR alignment
+#### 5.1 STAR alignment
 
-Deduplicated reads are aligned using STAR:
+Deduplicated reads are aligned to the mouse reference genome using STAR.
 
-```bash
-STAR \
-  --runThreadN "$THREADS" \
-  --genomeDir "$GENOME_DIR" \
-  --readFilesIn "${OUT_DIR}/${SAMPLE}_dedup.fq.gz" \
-  --readFilesCommand zcat \
-  --outFilterMismatchNmax 10 \
-  --alignIntronMax 1 \
-  --outFilterMatchNmin 0 \
-  --outFilterMultimapNmax 100 \
-  --outMultimapperOrder Random \
-  --outSAMmultNmax 1 \
-  --outFilterScoreMinOverLread 0.5 \
-  --outFilterMatchNminOverLread 0.5 \
-  --alignEndsType Local \
-  --outSAMtype BAM SortedByCoordinate \
-  --outFileNamePrefix "${OUT_DIR}/${SAMPLE}."
-```
-
-Important STAR settings include:
+Important settings include:
 
 ```text
 --alignIntronMax 1
 --outFilterMultimapNmax 100
+--outMultimapperOrder Random
+--outSAMmultNmax 1
+--outFilterScoreMinOverLread 0.5
+--outFilterMatchNminOverLread 0.5
 --alignEndsType Local
 --outSAMtype BAM SortedByCoordinate
 ```
 
-These parameters disable spliced alignment, allow local alignment with soft clipping, retain reads with up to 100 valid mapping positions, and generate a coordinate-sorted BAM file. They are suitable for short csRNA-seq reads.
+These settings restrict intron length, allow local alignment with soft clipping, retain reads with up to 100 valid mapping locations before one alignment is reported, and generate a coordinate-sorted BAM file.
 
-#### Option 2. Bowtie2 alignment
+#### 5.2 Optional Bowtie2 alternative
 
-Bowtie2 can be used as an alternative non-spliced aligner:
+The GitHub documentation previously included Bowtie2 as an optional non-spliced alignment alternative. Bowtie2 is **not invoked by `workflow/run_csRNA_pipeline.sh` and is not required for the provided demo**.
 
-```bash
-bowtie2 \
-  -p "$THREADS" \
-  -x "$BOWTIE2_INDEX" \
-  -U "${OUT_DIR}/${SAMPLE}_dedup.fq.gz" \
-  --local \
-  --very-sensitive-local \
-  -k 1 \
-  --seed 42 \
-  2> "${OUT_DIR}/${SAMPLE}.bowtie2.log" \
-| samtools view -@ "$THREADS" -bS - \
-| samtools sort -@ "$THREADS" \
-    -o "${OUT_DIR}/${SAMPLE}.bowtie2.sorted.bam"
+If users choose to perform this optional alignment manually, a Bowtie2 genome index must be prepared separately. Because the submitted and tested workflow uses STAR, downstream demo instructions and reported runtime refer to STAR only.
 
-samtools index "${OUT_DIR}/${SAMPLE}.bowtie2.sorted.bam"
-```
-
-The Bowtie2 genome index should be generated beforehand:
-
-```bash
-bowtie2-build mouse_reference.fa "${GENOME_DIR}/mouse_reference"
-```
-
-The corresponding index prefix is then defined as:
-
-```bash
-BOWTIE2_INDEX="${GENOME_DIR}/mouse_reference"
-```
-
-Important Bowtie2 settings include:
-
-```text
---local
---very-sensitive-local
--k 1
-```
-
-The `--local` option allows soft clipping at read ends, similar to STAR's `--alignEndsType Local`. The `--very-sensitive-local` preset increases alignment sensitivity, while `-k 1` reports one alignment for each mapped read. Bowtie2 performs non-spliced alignment by default.
-
-Note that Bowtie2 does not provide exact equivalents for all STAR filtering parameters. In particular, `-k 1` reports one alignment but does not reproduce STAR's `--outFilterMultimapNmax 100` behavior exactly. Therefore, STAR and Bowtie2 outputs may differ for highly multimapping reads.
-
+---
 
 ### Step 6. Gene assignment with featureCounts
 
@@ -431,15 +531,15 @@ The pipeline uses:
 -R BAM
 ```
 
-This allows reads overlapping multiple features or mapping to multiple locations to be handled during gene assignment.
+This configuration permits reads overlapping multiple features and multimapping reads to be handled during gene assignment.
 
-The gene assignment information is written into the BAM file and later used by `umi_tools count`.
+Gene assignment information is written to the BAM file and subsequently used by `umi_tools count`.
 
 ---
 
 ### Step 7. Reorder cell barcode and UMI in read name
 
-The pipeline reorders the read name using `awk` so that the format is compatible with the downstream `umi_tools count` step.
+The pipeline uses `awk` to reorder barcode and UMI fields in the read name so that the format is compatible with the downstream `umi_tools count` step.
 
 The read name is converted from:
 
@@ -489,12 +589,27 @@ sample.count_matrix.tsv
 
 ---
 
-## 9. Notes
+## 10. Notes
 
 1. This pipeline is designed for BD Rhapsody-style csRNA-seq data.
 2. The barcode extraction pattern may need to be modified for other library structures.
 3. The pipeline assumes that barcode and UMI information are stored in the read name after `umi_tools extract`.
-4. The reference genome index and GTF annotation must be prepared before running the pipeline.
-5. Large intermediate files such as FASTQ and BAM files should not be uploaded to GitHub.
-6. The generated count matrix contains all detected barcodes. For downstream analysis, it is recommended to intersect the csRNA barcode set with the high-quality cell barcodes obtained from the matched scRNA-seq dataset after quality control. Only barcodes present in both datasets should be retained for subsequent analyses.
+4. The reference genome index and matching GTF annotation must be prepared before running the pipeline.
+5. Large intermediate FASTQ and BAM files generated by the workflow should generally not be committed to the GitHub repository.
+6. The generated count matrix contains all detected barcodes. For downstream analysis, the csRNA barcode set can be intersected with high-quality cell barcodes obtained from the matched scRNA-seq dataset after quality control. Only barcodes present in both datasets should then be retained for subsequent analyses.
+7. The provided demo dataset is intended to test execution of the processing workflow and is not intended for biological interpretation.
+
 ---
+
+## Repository Structure
+
+```text
+csRNA-pipeline/
+├── demo/
+│   ├── demo_R1.fq.gz
+│   └── demo_R2.fq.gz
+├── workflow/
+│   └── run_csRNA_pipeline.sh
+├── environment.yml
+└── README.md
+```
